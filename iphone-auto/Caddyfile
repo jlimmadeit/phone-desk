@@ -1,0 +1,33 @@
+{
+	admin off
+	auto_https disable_redirects
+}
+
+(station_auth) {
+	bind {$LAN_IP}
+	tls internal
+	basic_auth {
+		operator {$VIEWER_HASH}
+	}
+}
+
+https://{$LAN_IP}:8443 {
+	import station_auth
+	handle /phones/ {
+		rewrite * /index.html
+		root * ./public
+		file_server
+	}
+	handle {
+		reverse_proxy 127.0.0.1:9101 {
+			flush_interval -1
+		}
+	}
+}
+
+https://{$LAN_IP}:8444 {
+	import station_auth
+	reverse_proxy 127.0.0.1:9102 {
+		flush_interval -1
+	}
+}

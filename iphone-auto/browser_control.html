@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>USB iPhone control</title>
+<style>
+  body { color-scheme: dark; margin: 0; background: #151719; color: #eceff1; font: 1rem system-ui, sans-serif; }
+  main { display: grid; justify-items: center; gap: .75rem; padding: 1rem; }
+  h1, p { margin: 0; }
+  img { display: block; max-width: 100%; max-height: calc(100dvh - 8rem); touch-action: none; user-select: none; }
+</style>
+<main>
+  <h1>USB iPhone control</h1>
+  <p id="status" role="status">Tap or drag on the iPhone preview.</p>
+  <img id="screen" src="/screen" alt="Live iPhone screen" draggable="false">
+</main>
+<script>
+  const screen = document.querySelector('#screen');
+  const status = document.querySelector('#status');
+  let start;
+  let busy = false;
+  let failed = false;
+
+  function point(x, y) {
+    const bounds = screen.getBoundingClientRect();
+    const normalize = (offset, size) => Math.round(65535 * Math.max(0, Math.min(1, offset / size)));
+    return [normalize(x - bounds.left, bounds.width), normalize(y - bounds.top, bounds.height)];
+  }
+
+  screen.addEventListener('error', () => {
+    failed = true;
+    status.textContent = 'Capture unavailable. Check the server terminal.';
+  });
+  screen.addEventListener('pointerdown', event => {
+    if (busy || failed || !screen.naturalWidth || !event.isPrimary || event.button !== 0) return;
+    start = [event.clientX, event.clientY];
+    screen.setPointerCapture(event.pointerId);
+  });
+  screen.addEventListener('pointercancel', () => { start = undefined; });
+  screen.addEventListener('pointerup', async event => {
+    if (!start || !event.isPrimary) return;
+    const end = [event.clientX, event.clientY];
+    const swipe = Math.hypot(end[0] - start[0], end[1] - start[1]) >= 8;
+    const coordinates = point(...start);
+    if (swipe) coordinates.push(...point(...end));
+    start = undefined;
+    busy = true;
+    status.textContent = swipe ? 'Sending swipe…' : 'Sending tap…';
+    try {
+      const response = await fetch(swipe ? '/swipe' : '/tap', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(coordinates)
+      });
+      if (!response.ok) throw new Error(response.statusText);
+      status.textContent = 'Tap or drag on the iPhone preview.';
+    } catch (error) {
+      status.textContent = `Input failed. ${error.message}`;
+    } finally {
+      busy = false;
+    }
+  });
+</script>
+</html>

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>USB iPhone station</title>
+</head>
+<body>
+  <main>
+    <h1>USB iPhone station</h1>
+    <nav aria-label="iPhone viewers">
+      <ul>
+        <li><a id="phone-a" href="http://127.0.0.1:9101/">Phone A</a></li>
+        <li><a id="phone-b" href="http://127.0.0.1:9102/">Phone B</a></li>
+      </ul>
+    </nav>
+  </main>
+  <script>
+    if (location.protocol === "https:") {
+      document.querySelector("#phone-a").href = `https://${location.hostname}:8443/`;
+      document.querySelector("#phone-b").href = `https://${location.hostname}:8444/`;
+    }
+  </script>
+</body>
+</html>
