@@ -1,0 +1,4 @@
+interface:
+  display_name: "iPhone Account Signup"
+  short_description: "Set up email and app accounts on an iPhone"
+  default_prompt: "Use $iphone-account-signup to set up an account on my iPhone."
