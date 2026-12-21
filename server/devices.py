@@ -10,6 +10,9 @@ import time
 import uuid
 from pathlib import Path
 
+from server.coredevice import capture_core, usb_version
+from server.hid_input import InputNotSent, log as input_log
+
 ROOT = Path(__file__).resolve().parents[1]
 CAPTURE = ROOT / 'build/phone-capture'
 
@@ -62,6 +65,10 @@ class Phone:
         self.touch_state = 'Demo' if demo else 'Untested'
         self.lock = asyncio.Lock()
         self.capture_task = None
+        self.video = None
+        self.accounts = None
+        self.tracking = None
+        self.ignore_motion_until = 0
         self.error = ''
         if demo:
             self.render()
@@ -94,13 +101,38 @@ class Phone:
         self.frame, self.frame_at = buf.getvalue(), time.monotonic()
 
     def fresh(self):
+        if self.source == "coredevice":
+            return self.connected and self.video is not None and self.video.fresh()
         return self.connected and bool(self.frame) and (self.demo or time.monotonic()-self.frame_at < 3)
 
+    def observed_scroll(self, account):
+        # One transition can appear in multiple tabs or follow a USB gesture.
+        now = time.monotonic()
+        if (self.demo or type(account) is not int or account != self.tracking
+                or not self.fresh() or self.lock.locked() or now < self.ignore_motion_until):
+            return False
+        self.accounts.record(self.uid, account, 1, 'motion')
+        self.ignore_motion_until = now + .8
+        return True
+
     async def control(self, kind, points, duration=.3):
+        # Attribute a completed swipe to the account active when it started.
+        account = self.tracking
+        in_feed = not self.demo or self.screen == 'Shorts'
+        await self._control(kind, points, duration)
+        if kind in ('home', 'drag'):
+            self.ignore_motion_until = time.monotonic() + .8
+        if account and in_feed and kind == 'drag':
+            x1, y1, x2, y2 = points
+            if y1 - y2 >= .15 and y1 - y2 > abs(x2 - x1):
+                self.accounts.record(self.uid, account, 1, 'swipe')
+
+    async def _control(self, kind, points, duration):
         if self.touch_blocker:
             raise TouchUnavailable(self.touch_blocker)
         coords = gesture(kind, points, duration)
         if not self.fresh():
+            input_log.warning('stage=stale-preview')
             raise ValueError('Waiting for a fresh phone preview.')
         if self.demo:
             if kind=='home':
@@ -116,6 +148,17 @@ class Phone:
             return
         if kind not in ('home', 'tap', 'drag') or not self.source:
             raise ValueError('Choose a visible target on the connected iPhone.')
+        if self.video:
+            try:
+                await self.video.control(kind, duration, list(map(int, coords)))
+            except InputNotSent:
+                self.touch_state = 'Not sent'
+                raise
+            except ValueError:
+                self.touch_state = 'Unconfirmed'
+                raise
+            self.touch_state = 'Sent'
+            return
         import sys
         station_python = Path.home() / 'iphone-station/.venv/bin/python'
         python = station_python if station_python.is_file() else sys.executable
@@ -124,14 +167,20 @@ class Phone:
         self.touch_state = 'Sent'
 
     async def observe(self, after=None):
-        while self.connected and (not self.fresh() or (after is not None and self.frame_at <= after)):
+        while self.connected and (not self.fresh() or (not self.video and after is not None and self.frame_at <= after)):
             self.frame_event.clear()
             await self.frame_event.wait()
         if not self.connected:
             raise ValueError('Phone disconnected.')
+        if self.video:
+            self.frame = await self.video.snapshot()
+            self.frame_at = time.monotonic()
         return self.frame
 
     async def capture(self):
+        if self.source == 'coredevice':
+            await capture_core(self)
+            return
         while self.connected:
             try:
                 await self.capture_stream()
@@ -139,7 +188,8 @@ class Phone:
                 self.frame_at = 0
                 self.samples.clear()
                 self.error = 'Reconnecting the live screen…'
-                await asyncio.sleep(1)
+                # launchd throttles screen assistant relaunches for ten seconds.
+                await asyncio.sleep(11)
 
     async def capture_stream(self):
         proc = await asyncio.create_subprocess_exec(str(CAPTURE),'stream',self.source, stdout=-1)
@@ -171,6 +221,23 @@ async def discover(active, diagnostics):
             if len(uid) == 24 and '-' not in uid:
                 uid = uid[:8] + '-' + uid[8:]
             phones[uid] = (name[1], active.get(uid))
+    # A verified binding lets the stream helper open its exact target.
+    # Starting a second AVFoundation discovery process during setup can
+    # repeatedly time out the macOS screen capture assistant.
+    bindings_file = CAPTURE.with_name('capture-bindings.json')
+    bindings = json.loads(bindings_file.read_text()) if bindings_file.exists() else {}
+    overrides = json.loads(os.getenv('PHONE_CAPTURE_MAP', '{}'))
+    for uid, (_, source) in phones.items():
+        if source:
+            continue
+        try:
+            name, major = await usb_version(uid)
+            if major >= 27:
+                phones[uid] = (name, 'coredevice')
+            elif uid in bindings and uid not in overrides:
+                phones[uid] = (name, uid)
+        except Exception as exc:
+            diagnostics.append(f'USB version lookup failed ({type(exc).__name__}). Unlock and trust this Mac.')
     if all(source for _, source in phones.values()):
         return phones
     try:
@@ -178,10 +245,11 @@ async def discover(active, diagnostics):
     except (ValueError, OSError, asyncio.TimeoutError) as exc:
         diagnostics.append(str(exc) or 'Screen discovery timed out.')
         return phones
-    overrides = json.loads(os.getenv('PHONE_CAPTURE_MAP', '{}'))
     normalize = lambda s: s.replace('-', '').lower()
     used = set()
     for uid, (name, source) in phones.items():
+        if source == "coredevice":
+            continue
         expected = normalize(overrides.get(uid, uid))
         matches = [s for s in sources if normalize(s['id']) == expected]
         if len(matches) == 1:

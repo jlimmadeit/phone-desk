@@ -1,5 +1,9 @@
 # Operating the iPhone
 
+## Recovering Phone Desk video
+
+Use live video for iOS 27 and later. Do not switch to periodic screenshots. When video fails, check the current Phone Desk instance and its USB connection. If DisplayService is missing, verify Developer Mode and the personalized developer disk image on the selected paired phone. Phone Desk automatically mounts the cached image when absent. Verify that live frames continue after recovery. For repeated connection timeouts, let Phone Desk verify and restart an unresponsive display service. Avoid manual resets of a healthy image.
+
 ## Finish on the Home Screen
 
 At the end of each phone task, press **Home** in Phone Desk and verify that the iPhone Home Screen is visible. The USB Home command is authorized for this step. If the user explicitly asks to leave a particular screen open, finish there instead.

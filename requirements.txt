@@ -2,4 +2,4 @@ aiohttp>=3.10,<4
 Pillow>=10,<13
 python-dotenv>=1,<2
 certifi
-pymobiledevice3
+pymobiledevice3==11.3.1
