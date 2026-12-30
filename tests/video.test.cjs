@@ -3,14 +3,14 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 
-function browser() {
-  const result = {types:[], sent:[], paused:0, ended:[], drawn:0, closed:0, decoders:[]};
+function browser({search='',clock=performance}={}) {
+  const result = {types:[], sent:[], paused:0, ended:[], drawn:0, closed:0, decoders:[], layouts:0};
   const context = {
-    URL, atob, performance, setTimeout, clearTimeout,
+    URL, atob, performance:clock, setTimeout, clearTimeout, window:{devicePixelRatio:2},
     document:{createElement:()=>({getContext:()=>({
       drawImage(){},getImageData:()=>({data:result.pixels})
     })})},
-    location:{href:'http://127.0.0.1:8766/'},
+    location:{href:'http://127.0.0.1:8766/'+search},
     WebSocket:class {
       constructor(url) { result.url=url.href; result.socket=this; }
       readyState=1;
@@ -30,10 +30,16 @@ function browser() {
     EncodedVideoChunk:class { constructor(chunk) { Object.assign(this,chunk); } }
   };
   vm.runInNewContext(fs.readFileSync(require.resolve('../web/video.js'),'utf8'),context);
-  result.canvas={getContext:()=>({drawImage(frame,...args){result.drawn++;result.rect=args;}})};
+  result.canvas={
+    getContext:()=>({drawImage(frame,...args){result.drawn++;result.rect=args;result.onDraw?.();}}),
+    getBoundingClientRect(){result.layouts++;return {width:360,height:720};}
+  };
   result.pixels=new Uint8ClampedArray(192*384*4);
-  result.player=context.openVideo('/api/phone/video?session=test',result.canvas,
-    idle=>{if(idle) result.confirmed=true;},reason=>result.ended.push(reason),()=>result.paused++);
+  result.open=()=>{
+    result.player=context.openVideo('/api/phone/video?session=test',result.canvas,
+      idle=>{if(idle) result.confirmed=true;},reason=>result.ended.push(reason),()=>result.paused++);
+  };
+  result.open();
   result.message=data=>result.socket.onmessage({data});
   result.configure=()=>result.message(JSON.stringify({codec:'hev1.1.6.L30.90',description:'AQ=='}));
   result.context=context;
@@ -176,6 +182,119 @@ test('absent WebCodecs reports decoder failure and closes the socket',()=>{
   b.configure();
   assert.deepEqual(b.ended,[true]);
   assert.ok(b.disconnected);
+});
+
+// A clock that only moves when told to. Reads are counted.
+function manualClock() {
+  return {time:1000,reads:0,now(){this.reads++;return this.time;}};
+}
+function diagnosed() {
+  const clock=manualClock();
+  const b=browser({search:'?diagnostics=1',clock});
+  b.clock=clock;
+  b.send=type=>b.message(Uint8Array.of(type,5).buffer);
+  // Cross-realm objects have different prototypes, so compare plain copies.
+  b.snapshot=()=>JSON.parse(JSON.stringify(b.context.window.phoneDeskDiagnostics.snapshot()));
+  return b;
+}
+
+test('diagnostics are absent and take no measurements unless requested',()=>{
+  for(const search of ['','?diagnostics=0','?diagnostics']) {
+    const clock=manualClock(), b=browser({search,clock});
+    try {
+      b.configure();
+      for(const type of [0,1]) b.message(Uint8Array.of(type,5).buffer);
+      assert.equal('phoneDeskDiagnostics' in b.context.window,false);
+      assert.equal(b.drawn,2);
+      assert.equal(b.layouts,0);
+      // One read per access unit supplies its decoder timestamp.
+      assert.equal(clock.reads,2);
+    } finally { b.player.stop(); }
+  }
+});
+
+test('diagnostics separate motion, idle and interrupted gaps',()=>{
+  const b=diagnosed();
+  try {
+    b.configure(); b.send(0);
+    b.clock.time+=16; b.send(1);
+    b.clock.time+=40; b.send(1);
+    b.clock.time+=1000; b.message(JSON.stringify({idle:true}));
+    b.clock.time+=1000; b.send(1);
+    b.message(JSON.stringify({paused:true}));
+    b.message(JSON.stringify({paused:true}));
+    b.clock.time+=300; b.send(2);
+    const s=b.snapshot();
+    assert.equal(s.framesDrawn,5);
+    assert.equal(s.idleReports,1);
+    assert.deepEqual(s.pauses,{stream:1,damage:0});
+    const {motion,idle,interrupted}=s.gapsMs;
+    assert.deepEqual([motion.count,motion.mean,motion.max],[2,28,40]);
+    assert.equal(motion.buckets['<=17'],1);
+    assert.equal(motion.buckets['<=50'],1);
+    assert.deepEqual([idle.count,idle.max,idle.buckets['>1000']],[1,2000,1]);
+    assert.deepEqual([interrupted.count,interrupted.max],[1,300]);
+  } finally { b.player.stop(); }
+});
+
+test('diagnostics report sizes, crop, draw time and queue depth with throttled layout reads',()=>{
+  const b=diagnosed();
+  b.width=1296; b.height=2816;
+  b.pixels=new Uint8ClampedArray(b.width*b.height/4);
+  b.onDraw=()=>{b.clock.time+=3;};
+  try {
+    b.configure(); b.send(0);
+    b.pixels.fill(128);
+    for(let y=0;y<320;y++) b.pixels.fill(0,y*b.width,y*b.width+720);
+    b.decoders[0].decodeQueueSize=3;
+    b.send(0);
+    let s=b.snapshot();
+    assert.deepEqual(s.decodedSizes,{'1296x2816':2});
+    assert.deepEqual(s.crops,{none:1,'720x1280':1});
+    assert.deepEqual(s.display,{cssAtDpr:{'360x720@2':1},devicePixels:{'720x1440':1}});
+    assert.deepEqual([s.drawMs.count,s.drawMs.mean,s.drawMs.max],[2,3,3]);
+    assert.deepEqual([s.queueDepth.count,s.queueDepth.max],[2,3]);
+    assert.equal(b.layouts,1);
+    b.clock.time+=1000; b.send(0);
+    assert.equal(b.layouts,2);
+    // Changing a returned snapshot cannot affect the collected totals.
+    b.context.window.phoneDeskDiagnostics.snapshot().pauses.stream=99;
+    assert.equal(b.snapshot().pauses.stream,0);
+  } finally { b.player.stop(); }
+});
+
+test('diagnostics count damage, refreshes and reconnects without identifiers',()=>{
+  const b=diagnosed();
+  b.width=768; b.height=1536;
+  try {
+    b.configure(); b.send(0);
+    for(let i=0;i<192*384;i++) b.pixels[4*i]=((i%192>>2)^(Math.floor(i/192)>>2))&1?255:0;
+    for(let i=0;i<3;i++) b.send(1);
+    assert.deepEqual(b.sent,['refresh']);
+    b.socket.onclose();
+    b.open();
+    b.player.stop();
+    // A requested stop is not a lost connection.
+    b.open();
+    const s=b.snapshot();
+    assert.equal(s.damageRejects,3);
+    assert.equal(s.refreshes,1);
+    assert.deepEqual(s.pauses,{stream:0,damage:1});
+    assert.deepEqual([s.streams,s.unexpectedEnds,s.reconnects],[3,1,1]);
+    assert.equal(s.framesDrawn,1);
+    assert.doesNotMatch(JSON.stringify(s),/session|phone|api|127\.0\.0\.1|hev1/i);
+  } finally { b.player.stop(); }
+});
+
+test('diagnostics keep the number of distinct sizes bounded',()=>{
+  const b=diagnosed();
+  try {
+    b.configure();
+    for(let i=1;i<=100;i++) { b.width=i*8; b.send(0); }
+    const sizes=b.snapshot().decodedSizes;
+    assert.equal(Object.keys(sizes).length,25);
+    assert.equal(sizes.other,76);
+  } finally { b.player.stop(); }
 });
 
 async function desk() {
