@@ -1,4 +1,99 @@
 'use strict';
+// Opt in with ?diagnostics=1, then call phoneDeskDiagnostics.snapshot() in the
+// console. Totals cover every preview since page load and stay in memory.
+// Never record phone ids, sessions, URLs, timestamps or pixels here.
+const videoDiagnostics=new URL(location.href).searchParams.get('diagnostics')==='1'
+  ? createVideoDiagnostics() : null;
+if(videoDiagnostics) window.phoneDeskDiagnostics=Object.freeze({snapshot:videoDiagnostics.snapshot});
+
+function createVideoDiagnostics() {
+  const round=n=>Math.round(n*100)/100;
+  // Fixed buckets keep memory constant however long the page stays open.
+  function distribution(limits) {
+    const buckets=Array(limits.length+1).fill(0);
+    let count=0,total=0,max=0;
+    return {
+      add(value) {
+        const i=limits.findIndex(limit=>value<=limit);
+        buckets[i<0?limits.length:i]++;
+        count++; total+=value; max=Math.max(max,value);
+      },
+      snapshot:()=>({count,mean:count?round(total/count):0,max:round(max),
+        buckets:Object.fromEntries(buckets.map((n,i)=>
+          [i<limits.length?'<='+limits[i]:'>'+limits.at(-1),n]))})
+    };
+  }
+  function tally() {
+    const counts=new Map();
+    return {
+      add(key) {
+        if(!counts.has(key) && counts.size>=24) key='other';
+        counts.set(key,(counts.get(key)||0)+1);
+      },
+      snapshot:()=>Object.fromEntries(counts)
+    };
+  }
+  const gapLimits=[17,34,50,100,250,500,1000];
+  const gaps={motion:distribution(gapLimits),idle:distribution(gapLimits),
+    interrupted:distribution(gapLimits)};
+  const drawTime=distribution([1,2,4,8,16,33]);
+  const queueDepth=distribution([0,1,2,4,8,16,30]);
+  const decoded=tally(), crops=tally(), css=tally(), devicePixels=tally();
+  const totals={streams:0,framesDrawn:0,idleReports:0,damageRejects:0,refreshes:0,
+    unexpectedEnds:0,reconnects:0};
+  const pauses={stream:0,damage:0};
+  // Canvases whose last stream ended without stop() being requested.
+  const lost=new WeakSet();
+
+  function stream(canvas) {
+    let previous, gap='motion', nextLayout=0;
+    totals.streams++;
+    if(lost.delete(canvas)) totals.reconnects++;
+    return {
+      queue(depth) { queueDepth.add(depth); },
+      picture(width,height,cropWidth,cropHeight) {
+        decoded.add(width+'x'+height);
+        crops.add(cropWidth===width && cropHeight===height ? 'none' : cropWidth+'x'+cropHeight);
+      },
+      drawTime(ms) { drawTime.add(ms); },
+      drawn(now) {
+        totals.framesDrawn++;
+        if(previous!==undefined) gaps[gap].add(now-previous);
+        previous=now;
+        gap='motion';
+        // Reading layout can force a reflow, so sample it once per second.
+        if(now<nextLayout) return;
+        nextLayout=now+1000;
+        const {width,height}=canvas.getBoundingClientRect(), dpr=window.devicePixelRatio||1;
+        if(!width || !height) return;
+        css.add(Math.round(width)+'x'+Math.round(height)+'@'+round(dpr));
+        devicePixels.add(Math.round(width*dpr)+'x'+Math.round(height*dpr));
+      },
+      // An idle report means the phone had no newer picture to send. A gap
+      // that also contains a pause is counted as interrupted.
+      idle() {
+        totals.idleReports++;
+        if(gap==='motion') gap='idle';
+      },
+      pause(reason) { pauses[reason]++; gap='interrupted'; },
+      reject() { totals.damageRejects++; },
+      refresh() { totals.refreshes++; },
+      ended() { totals.unexpectedEnds++; lost.add(canvas); }
+    };
+  }
+  return {stream,snapshot:()=>({
+    version:1,...totals,pauses:{...pauses},
+    decodedSizes:decoded.snapshot(),crops:crops.snapshot(),
+    display:{cssAtDpr:css.snapshot(),devicePixels:devicePixels.snapshot()},
+    gapsMs:{motion:gaps.motion.snapshot(),idle:gaps.idle.snapshot(),
+      interrupted:gaps.interrupted.snapshot()},
+    // Main-thread time, including damage checks but not later GPU work.
+    drawMs:drawTime.snapshot(),
+    // Decoder backlog just before each access unit is submitted.
+    queueDepth:queueDepth.snapshot()
+  })};
+}
+
 // CoreDevice can put a lower-resolution picture in the top left of the
 // original buffer. Check the raw frame because the next one may be full size.
 function pictureBounds(pixels, width, height, sourceWidth, sourceHeight) {
@@ -45,7 +140,7 @@ function blockEdges(pixels,width,height) {
   return Math.min(vertical,horizontal,(vertical+horizontal)/3)/(2*count);
 }
 
-function frameRenderer(canvas) {
+function frameRenderer(canvas,stats) {
   const output=canvas.getContext('2d');
   const probe=document.createElement('canvas');
   const sample=probe.getContext('2d',{willReadFrequently:true});
@@ -82,6 +177,7 @@ function frameRenderer(canvas) {
     const [sw,sh]=bounds || [w,h];
     // Keep the canvas footprint and normalized touch coordinates unchanged.
     output.drawImage(frame,0,0,sw,sh,0,0,w,h);
+    stats?.picture(w,h,sw,sh);
     return true;
   };
 }
@@ -93,7 +189,8 @@ function openVideo(path, canvas, onFrame, onEnd, onPause=()=>{}) {
   url.protocol = 'ws:';
   const socket = new WebSocket(url);
   socket.binaryType = 'arraybuffer';
-  const draw = frameRenderer(canvas);
+  const stats = videoDiagnostics?.stream(canvas);
+  const draw = frameRenderer(canvas,stats);
   let decoder, config, settings, stopped=false, paused=false, timestamp=0;
   let keyTime=-1, drawnTime=-1, damaged=0, nextRequest=0;
   // The server tries to repair a silent stream for six seconds. Give it
@@ -110,6 +207,7 @@ function openVideo(path, canvas, onFrame, onEnd, onPause=()=>{}) {
   function finish(unsupported) {
     if (stopped) return;
     stop();
+    stats?.ended();
     onEnd(unsupported);
   }
   function newDecoder() {
@@ -133,11 +231,20 @@ function openVideo(path, canvas, onFrame, onEnd, onPause=()=>{}) {
   function render(frame) {
     try {
       if (stopped) return;
-      if(!draw(frame,frame.timestamp===keyTime)) {
-        if(++damaged===1) onPause();
+      const started=stats ? performance.now() : 0;
+      const drawn=draw(frame,frame.timestamp===keyTime);
+      const finished=stats ? performance.now() : 0;
+      stats?.drawTime(finished-started);
+      if(!drawn) {
+        stats?.reject();
+        if(++damaged===1) {
+          stats?.pause('damage');
+          onPause();
+        }
         const now=performance.now();
         if(damaged>=2 && now>=nextRequest && socket.readyState===1) {
           socket.send('refresh');
+          stats?.refresh();
           nextRequest=now+3000;
         }
         return;
@@ -145,6 +252,8 @@ function openVideo(path, canvas, onFrame, onEnd, onPause=()=>{}) {
       damaged=0;
       drawnTime=frame.timestamp;
       confirmPicture(false);
+      // The callback above may have just made the canvas visible.
+      stats?.drawn(finished);
     } finally { frame.close(); }
   }
   socket.onclose=()=>finish(false);
@@ -155,6 +264,7 @@ function openVideo(path, canvas, onFrame, onEnd, onPause=()=>{}) {
         if (config===data) return;
         const {codec,description,idle,paused:hold}=JSON.parse(data);
         if (hold===true) {
+          if (!paused) stats?.pause('stream');
           paused=true;
           onPause();
           return;
@@ -162,7 +272,10 @@ function openVideo(path, canvas, onFrame, onEnd, onPause=()=>{}) {
         if (idle===true) {
           // A sender report covers only the last delivered picture. Never
           // enable input on a missing, damaged or still-decoding frame.
-          if (!paused && !damaged && drawnTime===timestamp) confirmPicture(true);
+          if (!paused && !damaged && drawnTime===timestamp) {
+            stats?.idle();
+            confirmPicture(true);
+          }
           return;
         }
         config=data;
@@ -171,6 +284,7 @@ function openVideo(path, canvas, onFrame, onEnd, onPause=()=>{}) {
         newDecoder();
         return;
       }
+      if (stats && decoder) stats.queue(decoder.decodeQueueSize);
       if (!decoder || decoder.decodeQueueSize>30) return finish(false);
       const bytes=new Uint8Array(data);
       if (paused && bytes[0]===1) return;
