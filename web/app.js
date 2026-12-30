@@ -1,11 +1,12 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const renderAccounts=typeof accountPanel==='function'?accountPanel():null;
-let userPicked=false, allPhones=false, latest;
+let userPicked=false, allPhones=false, focused=false, latest;
 const detectScroll=typeof scrollDetector==='function'?scrollDetector():null;
 const overview=typeof phoneOverview==='function'?phoneOverview(choosePhone):null;
 function showOverview(enabled) {
   if(enabled===allPhones) return;
+  if(focused) focusView(false);
   allPhones=enabled;
   $('all-phones').setAttribute('aria-pressed',String(enabled));
   $('overview').hidden=!enabled;
@@ -24,10 +25,35 @@ function choosePhone(p) {
   showOverview(false);
   pick(p);
 }
-if(overview) {
-  $('all-phones').onclick=()=>showOverview(!allPhones);
-  $('preview').onload=()=>{if(!allPhones && phone?.transport==='jpeg') detectScroll(phone,$('preview'));};
+if(overview) $('all-phones').onclick=()=>showOverview(!allPhones);
+$('preview').onload=()=>{
+  const screen=$('preview');
+  fitScreen(screen,screen.naturalWidth,screen.naturalHeight);
+  if(!allPhones && phone?.transport==='jpeg') detectScroll?.(phone,screen);
+};
+// Give the element the picture's own ratio so CSS can scale it to the stage
+// without letterboxing inside the touch bounds.
+function fitScreen(screen,width,height) {
+  if(!(width>0 && height>0)) return;
+  const ratio=String(width/height);
+  if(screen.style.getPropertyValue('--ratio')!==ratio) screen.style.setProperty('--ratio',ratio);
 }
+function focusView(enabled) {
+  cancelResized();
+  focused=enabled;
+  if(enabled) drawer(false);
+  $('single').classList.toggle('focused',enabled);
+  // The covered page must not take keyboard focus or be read aloud.
+  $('topbar').inert=$('sidebar').inert=enabled;
+  $('focus-view').textContent=enabled?'Exit focus (Esc)':'Focus view';
+}
+$('focus-view').onclick=()=>focusView(!focused);
+document.addEventListener('keydown',e=>{
+  if(!focused || e.key!=='Escape' || e.defaultPrevented) return;
+  e.preventDefault();
+  focusView(false);
+  $('focus-view').focus();
+});
 let stream, retryVideoAt=0, online=false, inputNumber=0;
 let phone, selection, session, gesture, imageURL, frameTime = 0, historyKey, deviceKey;
 const api = (p, op) => '/api/'+encodeURIComponent(p.id)+'/'+op+'?session='+encodeURIComponent(p.session);
@@ -129,7 +155,9 @@ async function state() {
       $('unavailable').textContent='Starting iPhone video…';
       stream=openVideo(api(p,'video'), $('display'), idle=>{
         if(retryVideoAt) { retryVideoAt=0; issue(); }
-        $('display').hidden=false;
+        const screen=$('display');
+        fitScreen(screen,screen.width,screen.height);
+        screen.hidden=false;
         receivedFrame();
         if(!idle) detectScroll?.(phone,$('display'));
       }, unsupported=>{
@@ -177,7 +205,7 @@ function pointerDown(e) {
   if(!ready()) return cancelInput('Input not sent · Waiting for live video');
   const screen=e.currentTarget;
   const {width,height}=screen;
-  const g={phone,number,screen,width,height,points:point(e,screen),time:performance.now(),id:e.pointerId};
+  const g={phone,number,screen,width,height,bounds:screen.getBoundingClientRect(),points:point(e,screen),time:performance.now(),id:e.pointerId};
   screen.setPointerCapture(e.pointerId);
   gesture=g;
   // Only the sandbox can be running an agent. The touch endpoint itself
@@ -192,7 +220,9 @@ async function pointerUp(e) {
   if(!g || e.pointerId!==g.id) return;
   gesture=null;
   if(!ready()) return cancelInput('Input not sent · Waiting for live video');
-  if(g.screen.hidden || g.width!==g.screen.width || g.height!==g.screen.height)
+  const bounds=g.screen.getBoundingClientRect();
+  if(g.screen.hidden || g.width!==g.screen.width || g.height!==g.screen.height ||
+      ['left','top','width','height'].some(side=>Math.abs(bounds[side]-g.bounds[side])>.5))
     return cancelInput('Input not sent · Screen resized');
   const end=point(e,g.screen);
   if(end.some(x=>!Number.isFinite(x)||x<0||x>1)) return cancelInput('Input not sent · Outside screen');
@@ -232,6 +262,16 @@ document.addEventListener('pointerdown',e=>{
 window.addEventListener('blur',()=>{
   if(gesture) cancelInput('Input not sent · Window lost focus');
 });
+// A size change moves the phone under the pointer, even if the layout
+// returns to its original bounds before the release.
+function cancelResized() {
+  if(gesture) cancelInput('Input not sent · Screen resized');
+}
+window.addEventListener('resize',cancelResized);
+if(typeof ResizeObserver==='function') {
+  const observer=new ResizeObserver(cancelResized);
+  for(const screen of [$('preview'),$('display')]) observer.observe(screen);
+}
 function drawer(open) {
   $('drawer').hidden=!open; $('ask').setAttribute('aria-expanded',String(open)); if(open) $('msg').focus();
 }

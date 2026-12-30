@@ -1,4 +1,45 @@
-*{box-sizing:border-box}body{margin:0;color:#1b302d;background:#f8faf7;font:15px -apple-system,BlinkMacSystemFont,sans-serif}header{height:68px;border-bottom:1px solid #d4dfd6;display:flex;align-items:center;gap:11px;padding:0 3vw;background:white}header strong{font-size:22px;letter-spacing:-1px}.logo{background:#173e36;border-radius:9px;color:#b7f0b6;font-size:26px;width:37px;text-align:center}.local{margin-left:auto;font-size:12px;color:#526c60}main{display:grid;grid-template-columns:minmax(200px,23%) 1fr;min-height:calc(100vh - 68px)}aside{padding:28px 18px;border-right:1px solid #d4dfd6}h2{font-size:16px}button,summary{cursor:pointer}button,input{font:inherit}button{border:1px solid #cbd8ce;border-radius:9px;background:white;padding:8px 13px;color:inherit}button:hover{background:#e9f1e8}button:disabled{opacity:.5}.device{display:block;text-align:left;width:100%;margin-bottom:6px;padding:14px}.device[aria-pressed=true]{background:#dcecdc;border-color:#a8c6ad}.device small{display:block;margin-top:6px;color:#597362}details{margin-top:30px;color:#556c5e;font-size:13px;line-height:1.5}.workspace{max-width:1080px;width:100%;margin:auto;padding:22px clamp(14px,4vw,55px);align-self:start}.title,.drawerhead,footer,form{display:flex;align-items:center;gap:12px}.title{justify-content:space-between}.title small,.workspace>footer span,#live,#status,#privacy{font-size:12px;color:#547263}.title small{letter-spacing:.13em;font-weight:700}h1{margin:4px 0 14px;font-size:clamp(22px,3vw,34px);letter-spacing:-1px}.stage{display:flex;align-items:center;justify-content:center;height:clamp(300px,58vh,700px);border:1px solid #cdd9ce;border-radius:15px;background-color:#e7ede6;background-image:radial-gradient(#bacabd 1px,transparent 1px);background-size:17px 17px;padding:14px}.stage img,.stage canvas{display:block;max-width:100%;max-height:100%;width:auto;height:auto;touch-action:none;user-select:none;border-radius:13px;box-shadow:0 4px 20px #14352c33}.stage img[hidden],[hidden]{display:none!important}footer{justify-content:space-between;padding:14px 0}#ask,form button{background:#1b473c;color:white;border:0;font-weight:600}#drawer{background:white;border:1px solid #c9d6cb;border-radius:14px;padding:14px}.drawerhead strong{margin-right:auto}#history{max-height:165px;overflow:auto;font-size:14px}#history p{margin:9px 0;line-height:1.4}#examples button{font-size:12px;margin:7px 5px 7px 0}form{gap:6px;margin:8px 0}input{flex:1;min-width:0;padding:10px;border-radius:8px;border:1px solid #acbeb0}#error{color:#9a3529}#stop,#close{padding:4px 9px}@media(max-width:650px){main{display:block}aside{padding:8px 14px;border-bottom:1px solid #ddd}aside h2{margin:5px 0}.device{width:auto;display:inline-block;margin-right:5px;padding:6px 10px}.device small{display:none}details{margin:4px 0}.workspace{padding:12px}.stage{height:46vh}}
+*{box-sizing:border-box}body{margin:0;color:#1b302d;background:#f8faf7;font:15px -apple-system,BlinkMacSystemFont,sans-serif}header{height:44px;border-bottom:1px solid #d4dfd6;display:flex;align-items:center;gap:9px;padding:0 16px;background:white}header strong{font-size:17px;letter-spacing:-.4px}.logo{background:#173e36;border-radius:7px;color:#b7f0b6;font-size:18px;line-height:26px;width:26px;text-align:center}.local{margin-left:auto;font-size:12px;color:#526c60}
+main{display:grid;grid-template-columns:clamp(200px,20vw,280px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:calc(100vh - 44px);height:calc(100dvh - 44px)}aside{padding:14px;border-right:1px solid #d4dfd6;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;min-width:0}aside>h2:first-child{margin-top:0}
+button:focus-visible,summary:focus-visible{outline:3px solid #3b8f6d;outline-offset:2px}
+h2{font-size:16px}button,summary{cursor:pointer}button,input{font:inherit}button{border:1px solid #cbd8ce;border-radius:9px;background:white;padding:8px 13px;color:inherit}button:hover{background:#e9f1e8}button:disabled{opacity:.5}.device{display:block;text-align:left;width:100%;margin-bottom:6px;padding:14px}.device[aria-pressed=true]{background:#dcecdc;border-color:#a8c6ad}.device small{display:block;margin-top:6px;color:#597362}details{margin-top:30px;color:#556c5e;font-size:13px;line-height:1.5}
+.workspace{width:100%;min-width:0;min-height:0;padding:10px;overflow:auto}
+.drawerhead,form{display:flex;align-items:center;gap:12px}
+#hint,#live,#status,#privacy{font-size:12px;line-height:1.4;color:#547263}
+h1{margin:0;font-size:20px;letter-spacing:-.4px;overflow-wrap:anywhere}
+#single{display:grid;grid-template-columns:minmax(0,1fr) clamp(170px,18vw,260px);grid-template-rows:minmax(0,1fr);gap:12px;overflow:hidden}
+.rail{display:flex;flex-direction:column;gap:12px;min-width:0;padding:4px;overflow-y:auto}
+.rail p{margin:0}
+.rail .drawerhead,.rail form{flex-wrap:wrap}.rail form input{flex-basis:130px}
+.rail #live{display:block;min-height:17px;margin-top:4px}
+footer{display:grid;gap:8px}
+/* The media box itself matches the picture ratio, so its bounds are the
+   touch surface. Letterboxing with object-fit would skew coordinates. */
+.stage{container-type:size;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;border:1px solid #cdd9ce;border-radius:14px;background-color:#e7ede6;background-image:radial-gradient(#bacabd 1px,transparent 1px);background-size:17px 17px;padding:8px}
+.stage img,.stage canvas{--ratio:.46;display:block;flex:none;width:min(100cqw,100cqh*var(--ratio));height:min(100cqh,100cqw/var(--ratio));touch-action:none;user-select:none;-webkit-user-select:none;border-radius:13px;box-shadow:0 4px 20px #14352c33}
+#single.focused{position:fixed;inset:0;z-index:10;padding:0 8px 0 0;background:#f8faf7}
+#single.focused .stage{border:0;border-radius:0}
+#single.focused .rail{padding-top:12px}
+#single.focused #ask{display:none}
+[hidden]{display:none!important}
+#ask,form button{background:#1b473c;color:white;border:0;font-weight:600}#drawer{background:white;border:1px solid #c9d6cb;border-radius:14px;padding:14px}.drawerhead strong{margin-right:auto}#history{max-height:165px;overflow:auto;font-size:14px}#history p{margin:9px 0;line-height:1.4}#examples button{font-size:12px;margin:7px 5px 7px 0}form{gap:6px;margin:8px 0}input{flex:1;min-width:0;padding:10px;border-radius:8px;border:1px solid #acbeb0}#error{color:#9a3529}#stop,#close{padding:4px 9px}
+@media(max-width:760px){
+main{display:block;height:auto}
+aside{max-height:32vh;padding:8px 14px;border-right:0;border-bottom:1px solid #ddd}aside h2{margin:5px 0}
+.device{width:auto;display:inline-block;margin-right:5px;padding:6px 10px}.device small{display:none}details{margin:4px 0}
+.device{max-width:100%;overflow-wrap:anywhere}
+/* The selected phone comes first; the grid keeps its sidebar on top. */
+main:has(>#single:not([hidden])){display:flex;flex-direction:column}
+main:has(>#single:not([hidden]))>aside{order:1;max-height:none;border-top:1px solid #ddd;border-bottom:0}
+/* Leave room for the header and controls. A fixed row, rather than 1fr,
+   keeps status text changes from resizing the touch surface mid-gesture. */
+#single{grid-template-columns:minmax(0,1fr);grid-template-rows:max(260px,calc(100vh - 224px)) auto;grid-template-rows:max(260px,calc(100svh - 224px)) auto;overflow:visible}
+.rail{overflow:visible;gap:8px}
+footer button{min-height:44px;padding:8px}
+.title{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+footer{display:flex;flex-wrap:wrap}footer button{flex:1}#hint{flex-basis:100%}
+#single.focused{grid-template-rows:minmax(0,1fr) auto;gap:0;padding:0;overflow:hidden}
+#single.focused .rail{max-height:40vh;overflow-y:auto;padding:8px 12px}
+}
 #accounts{border-top:1px solid #d4dfd6;margin-top:20px;padding-top:15px;font-size:13px}
 .account-heading,.reel-adjust,.reel-counts{display:flex;align-items:center;gap:6px;justify-content:space-between}
 .account-heading h2{margin:0}.account-heading button{padding:5px 9px}
@@ -18,12 +59,19 @@
 .tracking-label{display:block;color:#175840;font-weight:600;font-size:12px;margin-top:6px;overflow-wrap:anywhere}
 #all-phones{width:100%;margin-bottom:10px;font-weight:600}
 #all-phones[aria-pressed=true]{color:white;background:#1b473c}
-#fleet-total{color:#547263;margin:0 0 20px;font-variant-numeric:tabular-nums}
-#phone-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr));gap:16px;align-items:start}
-.phone-card{border:1px solid #cbd8ce;background:#fff;border-radius:15px;padding:14px;min-width:0}
-.card-title{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;overflow-wrap:anywhere}
+.overview-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 16px;margin-bottom:10px}
+#fleet-total{color:#547263;font-size:13px;margin:0;font-variant-numeric:tabular-nums}
+#overview-error{margin:0}
+/* Two rows fill the space below the header; more phones scroll. */
+#phone-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:max(260px,calc((100vh - 122px)/2));gap:12px}
+.phone-card{display:grid;grid-template:"screen title" auto "screen accounts" minmax(0,1fr) "screen open" auto / minmax(0,46fr) minmax(0,54fr);column-gap:10px;border:1px solid #cbd8ce;background:#fff;border-radius:14px;padding:10px;min-width:0;min-height:0}
+.card-title{grid-area:title;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 10px;overflow-wrap:anywhere}
+.card-title strong{min-width:0}
 .card-title small{white-space:nowrap;color:#36654c}
-.mini-screen{width:100%;height:clamp(280px,48vh,560px);display:grid;place-items:center;background:#e7ede6;border:none;overflow:hidden;grid-template-rows:100%;grid-template-columns:100%}
+.phone-card .account-list{grid-area:accounts;min-height:0;overflow-y:auto}
+.open-phone{grid-area:open}
+@media(max-width:1000px){#phone-grid{grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr))}}
+.mini-screen{grid-area:screen;width:100%;height:100%;min-height:0;padding:0;display:grid;place-items:center;background:#e7ede6;border:none;overflow:hidden;grid-template-rows:100%;grid-template-columns:100%}
 .mini-screen img,.mini-screen canvas{max-width:100%;max-height:100%;border-radius:10px}
 .account-list{font-size:13px;margin:12px 0;overflow-wrap:anywhere}
 .account-list div+div{border-top:1px solid #e5ede6;padding-top:8px;margin-top:8px}
