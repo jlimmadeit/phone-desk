@@ -31,3 +31,24 @@
 .open-phone{width:100%;background:#1b473c;color:white;border:0}
 .open-phone:hover{background:#255f4d}
 #overview-error{color:#9a3529}
+
+.phone-card .accounts-heading{margin:0;font-size:inherit;font-weight:inherit}
+.phone-card .accounts-toggle{position:relative;display:grid;gap:3px;width:100%;min-height:44px;padding:10px 36px 10px 12px;text-align:left}
+.phone-card .accounts-toggle::after{content:"";position:absolute;right:16px;top:50%;width:7px;height:7px;border:solid #36654c;border-width:0 2px 2px 0;transform:translateY(-70%) rotate(45deg);transition:transform .15s}
+.phone-card .accounts-toggle[aria-expanded=true]::after{transform:translateY(-30%) rotate(225deg)}
+.phone-card .accounts-toggle[aria-expanded=true]{border-radius:9px 9px 0 0}
+.phone-card .accounts-title{font-weight:600}
+.phone-card .accounts-platforms,.phone-card .accounts-platform,.phone-card .accounts-counts{color:#547263;font-size:12px}
+.phone-card .accounts-tracking{color:#175840;font-size:12px;font-weight:600}
+.phone-card .accounts-panel{border:1px solid #cbd8ce;border-top:0;border-radius:0 0 9px 9px;padding:0 12px}
+.phone-card .accounts-rows{list-style:none;margin:0;padding:0}
+.phone-card .accounts-row{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;padding:8px 0}
+.phone-card .accounts-row+.accounts-row{border-top:1px solid #e5ede6}
+.phone-card .accounts-handle{font-weight:600}
+.phone-card .accounts-state{justify-self:start;padding:2px 8px;border-radius:99px;background:#eef2ed;color:#4a6457;font-size:11px;white-space:nowrap}
+.phone-card .accounts-state.is-tracking{background:#dcecdc;color:#175840;font-weight:600}
+.phone-card .accounts-counts{font-variant-numeric:tabular-nums}
+.phone-card .accounts-empty{margin:0;padding:12px 0;color:#547263}
+.phone-card .accounts-manage{width:100%;min-height:36px;margin-top:8px}
+.phone-card button:focus-visible{outline:3px solid #2f7d62;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.phone-card .accounts-toggle::after{transition:none}}
