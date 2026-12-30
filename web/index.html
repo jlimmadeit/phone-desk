@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Phone Desk</title><link rel="stylesheet" href="/assets/style.css"></head><body>
-<header><span class="logo">▥</span><strong>Phone Desk</strong><span class="local">● &nbsp; Local workspace</span></header>
-<main><aside><h2>Devices</h2><button id="all-phones" aria-pressed="false">View all phones</button><div id="devices"></div><section id="accounts" aria-labelledby="account-title">
+<header id="topbar"><span class="logo" aria-hidden="true">▥</span><strong>Phone Desk</strong><span class="local">● &nbsp; Local workspace</span></header>
+<main><aside id="sidebar" aria-label="Devices and accounts"><h2>Devices</h2><button id="all-phones" aria-pressed="false">View all phones</button><div id="devices"></div><section id="accounts" aria-labelledby="account-title">
 <div class="account-heading"><h2 id="account-title">Accounts</h2><button id="account-new" hidden>+ Add</button></div>
 <small id="account-device"></small>
 <fieldset id="account-controls">
@@ -24,12 +24,13 @@
 </section>
 <details><summary>USB setup</summary><p id="info"></p><p>Connect and trust the iPhone over USB. For iOS 27+, enable Developer Mode and mount the developer disk image. On earlier versions, allow Camera access for Phone Desk.</p></details></aside>
 <section id="overview" class="workspace" hidden>
-<h1>All phones</h1><p id="fleet-total"></p>
+<div class="overview-head"><h1>All phones</h1><p id="fleet-total"></p></div>
 <div id="phone-grid"></div><p id="no-phones">Connect an iPhone over USB to get started.</p>
 <p id="overview-error" role="alert"></p>
 </section>
-<section class="workspace" id="single"><div class="title"><div><small>DEVICE CONTROL</small><h1 id="name">Phone preview</h1></div><span id="live"></span></div>
-<div class="stage"><img id="preview" alt="Selected phone screen" draggable="false" hidden><canvas id="display" aria-label="Live iPhone screen" hidden></canvas><p id="unavailable">Waiting for preview…</p></div>
-<footer><span id="hint">Tap or drag on the phone</span><button id="home" disabled>Home</button><button id="ask" aria-expanded="false">✦ &nbsp; Ask agent</button></footer>
-<p id="error" role="alert"></p><section id="drawer" hidden><div class="drawerhead"><strong>Phone agent</strong><span id="status"></span><button id="stop">Stop</button><button id="close" aria-label="Close chat">×</button></div><div id="history" aria-live="polite"></div><div id="examples"></div><form><input id="msg" placeholder="Tell this phone what to do…" aria-label="Message to phone agent" required maxlength="3000"><button>Send ↑</button></form><small id="privacy"></small></section>
+<section class="workspace" id="single" aria-labelledby="name">
+<div class="stage"><img id="preview" alt="Selected phone screen" draggable="false" hidden><canvas id="display" role="img" aria-label="Live iPhone screen" hidden></canvas><p id="unavailable">Waiting for preview…</p></div>
+<div class="rail"><div class="title"><h1 id="name">Phone preview</h1><span id="live"></span></div>
+<footer><button id="home" disabled>Home</button><button id="focus-view">Focus view</button><button id="ask" aria-expanded="false" aria-controls="drawer">✦ &nbsp; Ask agent</button><span id="hint">Tap or drag on the phone</span></footer>
+<p id="error" role="alert"></p><section id="drawer" hidden><div class="drawerhead"><strong>Phone agent</strong><span id="status"></span><button id="stop">Stop</button><button id="close" aria-label="Close chat">×</button></div><div id="history" aria-live="polite"></div><div id="examples"></div><form><input id="msg" placeholder="Tell this phone what to do…" aria-label="Message to phone agent" required maxlength="3000"><button>Send ↑</button></form><small id="privacy"></small></section></div>
 </section></main><script src="/assets/video.js"></script><script src="/assets/accounts.js"></script><script src="/assets/scrolls.js"></script><script src="/assets/overview.js"></script><script src="/assets/app.js"></script></body></html>
